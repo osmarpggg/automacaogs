@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  AGENT
+  VIEWER
+}
+
+enum CustomerStatus {
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  TRIAL
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  CANCELED
+}
+
+enum PaymentProvider {
+  MANUAL
+  STRIPE
+  MERCADOPAGO
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(AGENT)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  activityLogs ActivityLog[]
+}
+
+model Customer {
+  id             String   @id @default(cuid())
+  fullName       String
+  whatsapp       String
+  email          String?
+  cpf            String?
+  notes          String?
+  status         CustomerStatus @default(ACTIVE)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  subscriptions  Subscription[]
+  payments       Payment[]
+  whatsappEvents WhatsAppMessage[]
+
+  @@index([fullName])
+  @@index([whatsapp])
+  @@index([status])
+}
+
+model Plan {
+  id            String   @id @default(cuid())
+  name          String
+  priceCents    Int
+  durationDays  Int
+  screens       Int
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  subscriptions Subscription[]
+
+  @@index([isActive])
+}
+
+model Subscription {
+  id           String             @id @default(cuid())
+  customerId   String
+  planId       String
+  activatedAt  DateTime
+  expiresAt    DateTime
+  amountCents  Int
+  status       SubscriptionStatus @default(ACTIVE)
+  autoRenew    Boolean            @default(false)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  customer     Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  plan         Plan               @relation(fields: [planId], references: [id])
+
+  @@index([customerId, status])
+  @@index([expiresAt])
+}
+
+model Payment {
+  id             String          @id @default(cuid())
+  customerId     String
+  subscriptionId String?
+  amountCents    Int
+  paidAt         DateTime        @default(now())
+  provider       PaymentProvider @default(MANUAL)
+  description    String?
+  customer       Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([paidAt])
+}
+
+model WhatsAppMessage {
+  id          String   @id @default(cuid())
+  customerId  String
+  type        String
+  content     String
+  sentAt      DateTime @default(now())
+  status      String   @default("queued")
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt])
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  userId      String
+  action      String
+  entity      String
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}
